@@ -1,0 +1,95 @@
+# Development data plane for AI Knowledge Hub.
+#
+# Scope is deliberately minimal (Postgres + Redis + MinIO). Kafka arrives in
+# Phase 2 with the first real event, and the observability stack in Phase 7 —
+# adding them now would cost ~3 GB of RAM to run nothing.
+#
+#   docker compose -f infrastructure/docker-compose.dev.yml up -d
+#
+name: aihub-dev
+
+services:
+  postgres:
+    # pgvector ships on top of the official postgres image, so the vector
+    # store and the relational store stay a single container.
+    image: pgvector/pgvector:pg17
+    container_name: aihub-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aihub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aihub_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-aihub}
+      # Fail fast on auth misconfiguration instead of trusting local connections.
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aihub} -d ${POSTGRES_DB:-aihub}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  redis:
+    image: redis:8-alpine
+    container_name: aihub-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:-aihub_dev_password}
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-aihub_dev_password}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  minio:
+    image: minio/minio:latest
+    container_name: aihub-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-aihub}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-aihub_dev_password}
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:

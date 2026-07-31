@@ -1,0 +1,59 @@
+# --- Java / Maven ---
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+*.jar
+*.war
+*.class
+dependency-reduced-pom.xml
+
+# --- IDE ---
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+!.vscode/extensions.json
+.settings/
+.project
+.classpath
+.factorypath
+nbproject/private/
+
+# --- Node / Angular ---
+node_modules/
+dist/
+.angular/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+
+# --- Secrets & local config ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+!src/**/*.key
+secrets/
+application-local.yml
+application-local.properties
+
+# --- Runtime data (never commit container volumes) ---
+infrastructure/data/
+volumes/
+*.vhdx
+
+# --- Logs / OS ---
+logs/
+*.log
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# --- Models (large binaries live outside git) ---
+models/
+*.onnx
+*.gguf
+*.safetensors
