@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: auth-service
+
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:aihub}
+    username: ${POSTGRES_USER:aihub}
+    password: ${POSTGRES_PASSWORD:aihub_dev_password}
+
+  flyway:
+    enabled: true
+    schemas: auth
+    default-schema: auth
+    # The schema is created by infrastructure/postgres/init, but tests spin up
+    # a bare container, so Flyway must be able to create it too.
+    create-schemas: true
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema. Hibernate only verifies the mapping matches.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: auth
+        jdbc:
+          time_zone: UTC
+
+  docker:
+    compose:
+      enabled: false
+
+server:
+  port: ${AUTH_SERVICE_PORT:8081}
+  error:
+    whitelabel:
+      enabled: false
+
+aihub:
+  jwt:
+    issuer: https://auth.ai-knowledge-hub.local
+    access-token-ttl: PT15M
+    refresh-token-ttl: P7D
+    # RSA private key in PKCS#8 PEM form. Left blank in development, which makes
+    # the service generate an ephemeral keypair at startup and log a warning.
+    # Production MUST set this from a secret — see JwtKeyProvider.
+    private-key-pem: ${JWT_PRIVATE_KEY_PEM:}
+    public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
+
+logging:
+  level:
+    com.aihub: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

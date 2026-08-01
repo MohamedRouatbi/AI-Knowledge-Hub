@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: gateway-service
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:aihub_dev_password}
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Public keys are fetched from auth-service at runtime, so rotating
+          # the signing key needs no gateway redeploy.
+          jwk-set-uri: ${AUTH_SERVICE_URI:http://localhost:8081}/.well-known/jwks.json
+          issuer-uri: ${JWT_ISSUER:https://auth.ai-knowledge-hub.local}
+
+  cloud:
+    gateway:
+      # NOTE: Gateway 5.x moved this namespace. The pre-5.x
+      # `spring.cloud.gateway.routes` is silently ignored here.
+      server:
+        webflux:
+          routes:
+            - id: auth-service
+              uri: ${AUTH_SERVICE_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/auth/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@rateLimitKeyResolver}"
+                    # Login is the brute-force surface, so this bucket is tight.
+                    redis-rate-limiter.replenishRate: 5
+                    redis-rate-limiter.burstCapacity: 10
+                    redis-rate-limiter.requestedTokens: 1
+
+            - id: auth-service-jwks
+              uri: ${AUTH_SERVICE_URI:http://localhost:8081}
+              predicates:
+                - Path=/.well-known/jwks.json
+
+server:
+  port: ${GATEWAY_PORT:8080}
+
+logging:
+  level:
+    com.aihub: DEBUG
+    # Uncomment to trace route matching while adding services.
+    # org.springframework.cloud.gateway: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      probes:
+        enabled: true

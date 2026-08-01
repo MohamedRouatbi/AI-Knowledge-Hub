@@ -3,8 +3,10 @@
 Enterprise platform for centralising, searching and reasoning over internal
 company knowledge using LLMs and Retrieval-Augmented Generation.
 
-> **Status: Phase 0 (foundation) complete.** The build, the shared library and
-> the development data plane exist. No business service has been written yet.
+> **Status: Phase 1 complete.** `auth-service` and `gateway-service` are
+> implemented and tested — register, login, refresh with rotation, RBAC and
+> JWKS-based validation at the edge. 27 tests pass, including 8 integration
+> tests against a real PostgreSQL via Testcontainers.
 > See [Roadmap](#roadmap) for what is real and what is not.
 
 ---
@@ -59,6 +61,30 @@ Tear down, discarding all data:
 docker compose -f infrastructure/docker-compose.dev.yml down -v
 ```
 
+### Running the P1 services
+
+```bash
+mvn -pl auth-service spring-boot:run       # :8081
+mvn -pl gateway-service spring-boot:run    # :8080
+```
+
+Then, through the gateway:
+
+```bash
+# Register an organization; its first user becomes the OWNER
+curl -X POST http://localhost:8080/api/v1/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"organizationName":"Acme Corporation","organizationSlug":"acme",
+       "email":"ada@acme.test","password":"correct-horse-battery",
+       "displayName":"Ada Lovelace"}'
+
+# Use the returned accessToken
+curl http://localhost:8080/api/v1/auth/me -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+Passwords have a 12-character floor, and the organization slug must be
+lowercase alphanumeric with hyphens.
+
 ---
 
 ## Architecture
@@ -103,8 +129,8 @@ the current phase needs.
 | Phase | Scope | Status |
 |---|---|---|
 | **P0** | Build, `shared-library`, dev data plane, CI | ✅ Done |
-| **P1** | `auth-service` (JWT, RBAC, tenants) + `gateway-service` | Next |
-| **P2** | `document-service` — MinIO, Tika, versioning, Kafka events | |
+| **P1** | `auth-service` (JWT, RBAC, tenants) + `gateway-service` | ✅ Done |
+| **P2** | `document-service` — MinIO, Tika, versioning, Kafka events | Next |
 | **P3** | `ai-service` — chunk → embed → pgvector, RAG chat with citations | |
 | **P4** | Hybrid search — vector + full-text via Reciprocal Rank Fusion | |
 | **P5** | Angular frontend | |
@@ -122,11 +148,13 @@ are recorded with their reasoning in
 
 ## Modules
 
-| Module | Purpose |
-|---|---|
-| [shared-library](shared-library/) | Error model (RFC 9457), `TenantContext`, internal headers, auto-configuration |
-| [infrastructure](infrastructure/) | Compose data plane, Postgres init |
-| [docs/adr](docs/adr/) | Architecture decision records |
+| Module | Port | Purpose |
+|---|---|---|
+| [shared-library](shared-library/) | — | Error model (RFC 9457), `TenantContext`, internal headers, auto-configuration |
+| [auth-service](auth-service/) | 8081 | Tenants, users, RBAC, token issuance, JWKS |
+| [gateway-service](gateway-service/) | 8080 | Single ingress: routing, JWT validation, identity propagation, rate limiting |
+| [infrastructure](infrastructure/) | — | Compose data plane, Postgres init |
+| [docs/adr](docs/adr/) | — | Architecture decision records |
 
 `shared-library` auto-configures itself: putting it on a service's classpath
 registers the tenant filter and the global exception handler with no
@@ -143,4 +171,22 @@ mvn verify                    # unit + integration (*IT, Testcontainers)
 ```
 
 `*IT` classes run under Failsafe, not Surefire, so integration tests requiring
-Docker stay out of the fast feedback loop.
+Docker stay out of the fast feedback loop. They are marked
+`@Testcontainers(disabledWithoutDocker = true)`, so they skip rather than fail
+on a machine with no Docker running — check for `Skipped` in the output if you
+expect them to have run.
+
+Two tests are worth knowing about, because they guard invariants rather than
+behaviour:
+
+- `InternalHeaderStripFilterTest` — proves a client cannot spoof
+  `X-Hub-Tenant-Id`. The entire trust model of every downstream service rests
+  on this ([ADR 0002](docs/adr/0002-identity-propagation.md)).
+- `AuthFlowIT.refreshRotatesAndDetectsReplay` — proves a replayed refresh token
+  revokes the whole session, *and stays revoked*
+  ([ADR 0005](docs/adr/0005-token-strategy.md)).
+
+Working with Spring Boot 4 for the first time? Read
+[ADR 0004](docs/adr/0004-spring-boot-4-dependency-landscape.md) first — it
+records the renames and relocations whose failure mode is silence rather than
+an error.
