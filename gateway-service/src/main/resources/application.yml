@@ -42,6 +42,20 @@ spring:
               predicates:
                 - Path=/.well-known/jwks.json
 
+            - id: document-service
+              uri: ${DOCUMENT_SERVICE_URI:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/documents/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@rateLimitKeyResolver}"
+                    # Roomier than auth: uploads and listings are normal,
+                    # frequent user activity rather than a credential surface.
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 60
+                    redis-rate-limiter.requestedTokens: 1
+
 server:
   port: ${GATEWAY_PORT:8080}
 

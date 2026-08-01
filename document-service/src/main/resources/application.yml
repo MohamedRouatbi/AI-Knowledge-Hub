@@ -1,0 +1,73 @@
+spring:
+  application:
+    name: document-service
+
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:aihub}
+    username: ${POSTGRES_USER:aihub}
+    password: ${POSTGRES_PASSWORD:aihub_dev_password}
+
+  flyway:
+    enabled: true
+    schemas: documents
+    default-schema: documents
+    create-schemas: true
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: documents
+        jdbc:
+          time_zone: UTC
+
+  servlet:
+    multipart:
+      # Kept in step with aihub.storage.max-file-size below. Spring rejects
+      # oversized requests before they reach the controller; the service-level
+      # check is the backstop that produces our own error shape.
+      max-file-size: 50MB
+      max-request-size: 55MB
+
+  docker:
+    compose:
+      enabled: false
+
+server:
+  port: ${DOCUMENT_SERVICE_PORT:8082}
+  error:
+    whitelabel:
+      enabled: false
+
+aihub:
+  shared:
+    require-identity:
+      # This service sits behind the gateway and never serves anonymous
+      # traffic, so a request without identity headers is a misconfiguration.
+      enabled: true
+  storage:
+    endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    access-key: ${MINIO_ROOT_USER:aihub}
+    secret-key: ${MINIO_ROOT_PASSWORD:aihub_dev_password}
+    bucket: ${MINIO_BUCKET:aihub-documents}
+    max-file-size: 50MB
+    max-extracted-characters: 2000000
+
+logging:
+  level:
+    com.aihub: DEBUG
+    # Tika is chatty about fonts and unsupported features on real-world PDFs.
+    org.apache.tika: WARN
+    org.apache.pdfbox: ERROR
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

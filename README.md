@@ -3,10 +3,10 @@
 Enterprise platform for centralising, searching and reasoning over internal
 company knowledge using LLMs and Retrieval-Augmented Generation.
 
-> **Status: Phase 1 complete.** `auth-service` and `gateway-service` are
-> implemented and tested — register, login, refresh with rotation, RBAC and
-> JWKS-based validation at the edge. 27 tests pass, including 8 integration
-> tests against a real PostgreSQL via Testcontainers.
+> **Status: Phase 2 core complete.** Authentication, the gateway, and document
+> storage with versioning and text extraction all work end to end. 47 tests
+> pass, including 23 integration tests against real PostgreSQL and real MinIO
+> via Testcontainers. Kafka events are the next commit.
 > See [Roadmap](#roadmap) for what is real and what is not.
 
 ---
@@ -85,6 +85,31 @@ curl http://localhost:8080/api/v1/auth/me -H "Authorization: Bearer $ACCESS_TOKE
 Passwords have a 12-character floor, and the organization slug must be
 lowercase alphanumeric with hyphens.
 
+### Documents
+
+```bash
+mvn -pl document-service spring-boot:run    # :8082, needs MinIO running
+```
+
+```bash
+# Upload (multipart). Roles OWNER/ADMIN/MEMBER may write; VIEWER is read-only.
+curl -X POST http://localhost:8080/api/v1/documents \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -F 'file=@handbook.pdf' -F 'title=Employee Handbook'
+
+# Uploading again appends a version; it never overwrites
+curl -X POST http://localhost:8080/api/v1/documents/$ID/versions \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -F 'file=@handbook-v2.pdf'
+
+# Any earlier version stays downloadable
+curl -OJ "http://localhost:8080/api/v1/documents/$ID/content?version=1" \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+PDF, DOCX, PPTX, XLSX, HTML and Markdown all extract through one Tika parser.
+A file whose text cannot be extracted is still stored — the version is simply
+marked `extraction_status: FAILED`, since the bytes are what matter most.
+
 ---
 
 ## Architecture
@@ -130,7 +155,8 @@ the current phase needs.
 |---|---|---|
 | **P0** | Build, `shared-library`, dev data plane, CI | ✅ Done |
 | **P1** | `auth-service` (JWT, RBAC, tenants) + `gateway-service` | ✅ Done |
-| **P2** | `document-service` — MinIO, Tika, versioning, Kafka events | Next |
+| **P2** | `document-service` — MinIO, Tika, versioning, lifecycle | ✅ Core done |
+| **P2b** | Kafka `document.uploaded` events | Next |
 | **P3** | `ai-service` — chunk → embed → pgvector, RAG chat with citations | |
 | **P4** | Hybrid search — vector + full-text via Reciprocal Rank Fusion | |
 | **P5** | Angular frontend | |
@@ -153,6 +179,7 @@ are recorded with their reasoning in
 | [shared-library](shared-library/) | — | Error model (RFC 9457), `TenantContext`, internal headers, auto-configuration |
 | [auth-service](auth-service/) | 8081 | Tenants, users, RBAC, token issuance, JWKS |
 | [gateway-service](gateway-service/) | 8080 | Single ingress: routing, JWT validation, identity propagation, rate limiting |
+| [document-service](document-service/) | 8082 | Upload, versioning, lifecycle, MinIO storage, Tika text extraction |
 | [infrastructure](infrastructure/) | — | Compose data plane, Postgres init |
 | [docs/adr](docs/adr/) | — | Architecture decision records |
 
@@ -185,6 +212,11 @@ behaviour:
 - `AuthFlowIT.refreshRotatesAndDetectsReplay` — proves a replayed refresh token
   revokes the whole session, *and stays revoked*
   ([ADR 0005](docs/adr/0005-token-strategy.md)).
+- `DocumentFlowIT` — four tests assert one tenant cannot read, download, list
+  or delete another's documents. Isolation is enforced purely in application
+  code ([ADR 0002](docs/adr/0002-identity-propagation.md)), so a single query
+  missing its `tenant_id` predicate is a data leak with nothing else to catch
+  it.
 
 Working with Spring Boot 4 for the first time? Read
 [ADR 0004](docs/adr/0004-spring-boot-4-dependency-landscape.md) first — it

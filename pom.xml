@@ -29,6 +29,7 @@
     <module>shared-library</module>
     <module>auth-service</module>
     <module>gateway-service</module>
+    <module>document-service</module>
   </modules>
 
   <properties>
@@ -46,6 +47,10 @@
       1.21.4 and would silently resolve to an incompatible generation).
     -->
     <testcontainers.version>2.0.5</testcontainers.version>
+
+    <!-- Tika 4.x is still beta; 3.3.2 is the current stable line. -->
+    <tika.version>3.3.2</tika.version>
+    <minio.version>9.0.3</minio.version>
   </properties>
 
   <dependencyManagement>
@@ -78,6 +83,25 @@
         <groupId>com.aihub</groupId>
         <artifactId>shared-library</artifactId>
         <version>${project.version}</version>
+      </dependency>
+
+      <dependency>
+        <groupId>io.minio</groupId>
+        <artifactId>minio</artifactId>
+        <version>${minio.version}</version>
+      </dependency>
+
+      <!-- One parser package covers PDF, DOCX, PPTX, XLSX, HTML and Markdown,
+           which is the whole set the platform accepts. -->
+      <dependency>
+        <groupId>org.apache.tika</groupId>
+        <artifactId>tika-core</artifactId>
+        <version>${tika.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.tika</groupId>
+        <artifactId>tika-parsers-standard-package</artifactId>
+        <version>${tika.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
